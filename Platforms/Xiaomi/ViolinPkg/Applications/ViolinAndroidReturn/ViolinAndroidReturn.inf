@@ -1,0 +1,28 @@
+## @file
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION   = 0x0001001C
+  BASE_NAME     = ViolinAndroidReturn
+  FILE_GUID     = A9D6EFCB-8354-4FBD-8885-5AD7DFD9D73B
+  MODULE_TYPE   = UEFI_APPLICATION
+  VERSION_STRING = 1.0
+  ENTRY_POINT   = ViolinAndroidReturn
+
+[Sources]
+  ViolinAndroidReturn.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Platforms/Xiaomi/ViolinPkg/ViolinPkg.dec
+
+[LibraryClasses]
+  DebugLib
+  IoLib
+  PcdLib
+  UefiApplicationEntryPoint
+  UefiRuntimeServicesTableLib
+
+[FixedPcd]
+  gViolinTokenSpaceGuid.PcdViolinQemuTest

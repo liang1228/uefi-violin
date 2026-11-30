@@ -85,6 +85,7 @@ FvNameGuid         = 9C7D4B12-4F5A-4E8B-8C21-3D9E6F7A81FF
   INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   INF UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
   INF UniXNUPkg/Application/UniXNU/UniXNU.inf
+  INF Platforms/Xiaomi/ViolinPkg/Applications/ViolinAndroidReturn/ViolinAndroidReturn.inf
   INF DarwinBootPkg/Driver/DarwinBoot.inf
 
 [Rule.Common.SEC]
