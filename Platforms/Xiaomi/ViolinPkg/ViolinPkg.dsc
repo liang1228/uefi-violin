@@ -278,4 +278,5 @@
   UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
   UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
   UniXNUPkg/Application/UniXNU/UniXNU.inf
+  Platforms/Xiaomi/ViolinPkg/Applications/ViolinAndroidReturn/ViolinAndroidReturn.inf
   DarwinBootPkg/Driver/DarwinBoot.inf

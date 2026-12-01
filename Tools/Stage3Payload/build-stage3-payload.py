@@ -38,8 +38,26 @@ def verify_kernel_macho(path: Path) -> tuple[int, int, int]:
     return len(raw), cpusubtype, filetype
 
 
-def build_unixnu_toml(timeout: int, title: str, args_line: str, initrd_rel: str | None = None) -> str:
+def build_unixnu_toml(
+    timeout: int, title: str, args_line: str, initrd_rel: str | None = None, android_return: bool = False
+) -> str:
     initrd_line = f'initrd = "{initrd_rel}"\n' if initrd_rel else ""
+    if android_return:
+        restart_entry = (
+            "[[entry]]\n"
+            'id = "android"\n'
+            'title = "Return to Android"\n'
+            'type = "efi"\n'
+            'path = "fv:A9D6EFCB-8354-4FBD-8885-5AD7DFD9D73B"\n'
+        )
+    else:
+        restart_entry = (
+            "[[entry]]\n"
+            'id = "reset"\n'
+            'title = "Restart"\n'
+            'type = "action"\n'
+            'action = "reset"\n'
+        )
     return (
         "version = 1\n\n"
         "[boot]\n"
@@ -55,11 +73,7 @@ def build_unixnu_toml(timeout: int, title: str, args_line: str, initrd_rel: str 
         "path = \"Payloads/kernel.macho\"\n"
         f"{initrd_line}"
         f"args = \"{args_line}\"\n\n"
-        "[[entry]]\n"
-        "id = \"reset\"\n"
-        "title = \"Restart (Return to Android)\"\n"
-        "type = \"action\"\n"
-        "action = \"reset\"\n\n"
+        f"{restart_entry}\n"
         "[[entry]]\n"
         "id = \"shutdown\"\n"
         "title = \"Power off\"\n"
@@ -73,8 +87,10 @@ def main() -> None:
     parser.add_argument("--kernel", type=Path, required=True, help="Real arm64e XNU Mach-O kernel")
     parser.add_argument("--adt", type=Path, required=True, help="Compiled Apple Device Tree (.adt)")
     parser.add_argument("--trustcache", type=Path, default=None, help="Optional DarwinBoot TrustCache bundle (.trustcache)")
+    parser.add_argument("--gpu-addon", type=Path, default=None, help="Optional DarwinBoot NGPUADD2 GpuAddon bundle (.gpuaddon)")
     parser.add_argument("--initrd", type=Path, default=None, help="Optional DarwinBoot RAMDisk/PackedRAMDisk payload")
     parser.add_argument("--initrd-name", type=str, default="launchd.macho", help="Filename under Payloads/ for --initrd (default: launchd.macho)")
+    parser.add_argument("--android-return", action="store_true", help="Use the firmware-volume Android return application")
     parser.add_argument("--out", type=Path, required=True, help="Output FAT32 payload disk image")
     parser.add_argument("--args", type=str, required=True, help="XNU kernel command line")
     parser.add_argument("--title", type=str, default="Violin Stage-3 arm64e XNU", help="Boot menu entry title")
@@ -92,12 +108,13 @@ def main() -> None:
     if len(adt_bytes) < 64:
         raise SystemExit(f"ADT too small: {args.adt} ({len(adt_bytes)} B)")
     tc_bytes = args.trustcache.read_bytes() if args.trustcache else b""
+    addon_bytes = args.gpu_addon.read_bytes() if args.gpu_addon else b""
     initrd_bytes = args.initrd.read_bytes() if args.initrd else b""
 
     if args.size_mb > 0:
         size_mb = args.size_mb
     else:
-        needed_mb = math.ceil((ksize + len(adt_bytes) + len(tc_bytes) + len(initrd_bytes) + 6 * 1024 * 1024) / (4 * 1024 * 1024)) * 4
+        needed_mb = math.ceil((ksize + len(adt_bytes) + len(tc_bytes) + len(addon_bytes) + len(initrd_bytes) + 8 * 1024 * 1024) / (4 * 1024 * 1024)) * 4
         size_mb = max(40, needed_mb)
     max_mb = 240 if args.lz4 else 84
     if size_mb > max_mb:
@@ -110,7 +127,10 @@ def main() -> None:
     initrd_rel = f"Payloads/{args.initrd_name}" if args.initrd else None
     with tempfile.TemporaryDirectory() as tmp:
         toml_path = Path(tmp) / "unixnu.toml"
-        toml_path.write_text(build_unixnu_toml(args.timeout, args.title, args.args, initrd_rel), encoding="ascii")
+        toml_path.write_text(
+            build_unixnu_toml(args.timeout, args.title, args.args, initrd_rel, args.android_return),
+            encoding="ascii",
+        )
 
         subprocess.run(
             ["mkfs.vfat", "-F", "32", "-n", "VIOLINBOOT", "-C", str(args.out), str(size_mb * 1024)],
@@ -123,6 +143,8 @@ def main() -> None:
         subprocess.run(["mcopy", "-i", str(args.out), str(args.adt), "::/EFI/UniXNU/Payloads/kernel.macho.adt"], check=True)
         if args.trustcache:
             subprocess.run(["mcopy", "-i", str(args.out), str(args.trustcache), "::/EFI/UniXNU/Payloads/kernel.macho.trustcache"], check=True)
+        if args.gpu_addon:
+            subprocess.run(["mcopy", "-i", str(args.out), str(args.gpu_addon), "::/EFI/UniXNU/Payloads/kernel.macho.gpuaddon"], check=True)
         if args.initrd:
             subprocess.run(["mcopy", "-i", str(args.out), str(args.initrd), f"::/EFI/UniXNU/Payloads/{args.initrd_name}"], check=True)
 
@@ -130,7 +152,7 @@ def main() -> None:
     ahash = hashlib.sha256(adt_bytes).hexdigest()[:16]
     print(
         f"Built FAT32 Stage-3/4/5 payload -> {args.out} ({size_mb} MiB = {args.out.stat().st_size} B) "
-        f"[kernel={ksize} B subtype=0x{subtype:x} type={ftype} sha256={khash}..; adt={len(adt_bytes)} B sha256={ahash}..; tc={len(tc_bytes)} B; initrd={len(initrd_bytes)} B]"
+        f"[kernel={ksize} B subtype=0x{subtype:x} type={ftype} sha256={khash}..; adt={len(adt_bytes)} B sha256={ahash}..; tc={len(tc_bytes)} B; addon={len(addon_bytes)} B; initrd={len(initrd_bytes)} B]"
     )
     if args.lz4:
         if not shutil.which("lz4"):
